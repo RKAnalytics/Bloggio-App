@@ -1,5 +1,5 @@
 const { createHmac, randomBytes } = require("crypto");
-const prisma = require("../config/prisma");
+const { query } = require("../config/db");
 const { createTokenForUser } = require("../services/authentication");
 
 function defaultProfilePicUrl() {
@@ -15,7 +15,11 @@ function toUserDocument(user) {
 }
 
 function duplicateEmailError(error) {
-  if (error && error.code === "P2002" && error.meta?.target?.includes("email")) {
+  if (
+    error &&
+    error.code === "23505" &&
+    (error.constraint === "users_email_key" || error.detail?.includes("(email)"))
+  ) {
     const mongoCompatibleError = new Error("Unique constraint failed on email");
     mongoCompatibleError.code = 11000;
     mongoCompatibleError.keyPattern = { email: 1 };
@@ -32,26 +36,76 @@ const User = {
       .digest("hex");
 
     try {
-      const user = await prisma.user.create({
-        data: {
-          name: data.name,
-          email: data.email,
+      const result = await query(
+        `
+          INSERT INTO users (name, email, salt, password, profile_pic_url)
+          VALUES ($1, $2, $3, $4, $5)
+          RETURNING
+            id,
+            legacy_mongo_id AS "legacyMongoId",
+            name,
+            email,
+            salt,
+            password,
+            profile_pic_url AS "profilePicUrl",
+            created_at AS "createdAt",
+            updated_at AS "updatedAt"
+        `,
+        [
+          data.name,
+          data.email,
           salt,
-          password: hashedPassword,
-          profilePicUrl: data.profilePicUrl ?? defaultProfilePicUrl(),
-        },
-      });
-      return toUserDocument(user);
+          hashedPassword,
+          data.profilePicUrl ?? defaultProfilePicUrl(),
+        ],
+      );
+      return toUserDocument(result.rows[0]);
     } catch (error) {
       throw duplicateEmailError(error);
     }
   },
 
   async findOne(filter) {
-    const user = await prisma.user.findFirst({
-      where: filter,
-    });
-    return toUserDocument(user);
+    const entries = Object.entries(filter || {});
+    if (!entries.length) return null;
+
+    const allowedColumns = new Map([
+      ["id", "id"],
+      ["legacyMongoId", "legacy_mongo_id"],
+      ["email", "email"],
+      ["name", "name"],
+    ]);
+    const where = [];
+    const values = [];
+
+    for (const [key, value] of entries) {
+      const column = allowedColumns.get(key);
+      if (!column) continue;
+      values.push(value);
+      where.push(`${column} = $${values.length}`);
+    }
+
+    if (!where.length) return null;
+
+    const result = await query(
+      `
+        SELECT
+          id,
+          legacy_mongo_id AS "legacyMongoId",
+          name,
+          email,
+          salt,
+          password,
+          profile_pic_url AS "profilePicUrl",
+          created_at AS "createdAt",
+          updated_at AS "updatedAt"
+        FROM users
+        WHERE ${where.join(" AND ")}
+        LIMIT 1
+      `,
+      values,
+    );
+    return toUserDocument(result.rows[0]);
   },
 
   async matchPasswordAndGenerateToken(email, password) {

@@ -1,16 +1,16 @@
-# MongoDB to PostgreSQL Migration
+# MongoDB/Prisma to Direct PostgreSQL Migration
 
-The backend now uses PostgreSQL through Prisma. Routes, controllers, rendered views, auth cookies, and response/view data shapes are preserved by the model compatibility layer.
+The backend now uses PostgreSQL directly through `pg` (`node-postgres`). Routes, controllers, rendered views, auth cookies, and response/view data shapes are preserved by the model compatibility layer.
 
 ## Schema Mapping
 
-| MongoDB collection | PostgreSQL table | Notes |
+| Previous MongoDB collection | PostgreSQL table | Notes |
 | --- | --- | --- |
 | `users` | `users` | UUID primary key, unique `email`, optional `legacyMongoId` for imported Mongo ObjectIds. |
 | `blogs` | `blogs` | UUID primary key, nullable `createdById` foreign key to `users`, legacy ObjectId preserved. |
 | `comments` | `comments` | UUID primary key, required foreign keys to `blogs` and `users`, cascades on blog/user deletion. |
 
-Indexes and constraints are defined in `prisma/migrations/20260510000000_init_postgresql/migration.sql`.
+Indexes, constraints, foreign keys, and timestamp triggers are defined in `sql/schema.sql`.
 
 ## Environment
 
@@ -20,21 +20,22 @@ Set `DATABASE_URL` in `backend/.env`:
 DATABASE_URL=postgresql://postgres:postgres@localhost:5432/bloggio
 ```
 
-`MONGO_URL` is no longer used by the application.
+`MONGO_URL` is used only by the optional one-time export helper. It is not used by the application runtime. Prisma settings are not used anywhere.
 
 ## Install and Create Database
+
+Create the database in PostgreSQL or pgAdmin:
+
+```sql
+CREATE DATABASE bloggio;
+```
+
+Then apply the schema:
 
 ```bash
 cd backend
 npm install
-npm run db:generate
-npm run db:migrate
-```
-
-For local development while changing Prisma schema:
-
-```bash
-npm run db:migrate:dev
+npm run db:schema
 ```
 
 Optional demo seed data is disabled by default:
@@ -48,10 +49,8 @@ SEED_DEMO_DATA=true npm run db:seed
 Install MongoDB Database Tools, then export the existing collections as JSON arrays:
 
 ```bash
-mkdir -p data/mongo-export
-mongoexport --uri "$MONGO_URL" --collection users --jsonArray --out data/mongo-export/users.json
-mongoexport --uri "$MONGO_URL" --collection blogs --jsonArray --out data/mongo-export/blogs.json
-mongoexport --uri "$MONGO_URL" --collection comments --jsonArray --out data/mongo-export/comments.json
+cd backend
+MONGO_URL="mongodb://..." npm run db:export:mongo
 ```
 
 If your Mongo collections are named `user`, `blog`, and `comment`, use those names in the `--collection` arguments and keep the output filenames shown above.

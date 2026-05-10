@@ -1,6 +1,5 @@
 const Blog = require("../models/blog");
 const Comment = require("../models/comment");
-const { all } = require("../routes/user");
 const uploadToS3 = require("../utils/s3");
 
 async function createBlog(req, res) {

@@ -1,7 +1,7 @@
-const prisma = require("./prisma");
+const { query } = require("./db");
 
 async function connectToPostgreSQL() {
-  return prisma.$connect();
+  await query("SELECT 1");
 }
 
 module.exports = { connectToPostgreSQL };

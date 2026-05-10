@@ -1,7 +1,7 @@
 require("dotenv").config();
 
 const { createHmac, randomBytes } = require("crypto");
-const prisma = require("../src/config/prisma");
+const { pool, query } = require("../src/config/db");
 
 function defaultProfilePicUrl() {
   return `https://${process.env.AWS_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/defaults/avatar.jpg`;
@@ -16,26 +16,28 @@ async function main() {
   const salt = randomBytes(16).toString();
   const password = createHmac("sha256", salt).update("password").digest("hex");
 
-  const user = await prisma.user.upsert({
-    where: { email: "demo@example.com" },
-    update: {},
-    create: {
-      name: "Demo User",
-      email: "demo@example.com",
-      salt,
-      password,
-      profilePicUrl: defaultProfilePicUrl(),
-    },
-  });
+  const userResult = await query(
+    `
+      INSERT INTO users (name, email, salt, password, profile_pic_url)
+      VALUES ($1, $2, $3, $4, $5)
+      ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
+      RETURNING *
+    `,
+    ["Demo User", "demo@example.com", salt, password, defaultProfilePicUrl()],
+  );
 
-  await prisma.blog.create({
-    data: {
-      title: "Demo Blog",
-      body: "This row was created by the optional PostgreSQL seed script.",
-      coverImageUrl: null,
-      createdById: user.id,
-    },
-  });
+  await query(
+    `
+      INSERT INTO blogs (title, body, cover_image_url, created_by_id)
+      VALUES ($1, $2, $3, $4)
+    `,
+    [
+      "Demo Blog",
+      "This row was created by the optional PostgreSQL seed script.",
+      null,
+      userResult.rows[0].id,
+    ],
+  );
 
   console.log("Demo seed data applied");
 }
@@ -46,5 +48,5 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await prisma.$disconnect();
+    await pool.end();
   });

@@ -1,4 +1,7 @@
-const prisma = require("../config/prisma");
+const { query } = require("../config/db");
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function toUserDocument(user) {
   if (!user) return null;
@@ -22,26 +25,77 @@ function toBlogDocument(blog) {
   return document;
 }
 
-function identityWhere(value) {
-  const filters = [{ legacyMongoId: value }];
-  if (
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      value,
-    )
-  ) {
-    filters.unshift({ id: value });
-  }
-  return { OR: filters };
+function isUuid(value) {
+  return UUID_PATTERN.test(value);
 }
 
-function whereFromFilter(filter = {}) {
-  const where = {};
+function blogSelect(prefix = "b") {
+  return `
+    ${prefix}.id,
+    ${prefix}.legacy_mongo_id AS "legacyMongoId",
+    ${prefix}.title,
+    ${prefix}.body,
+    ${prefix}.cover_image_url AS "coverImageUrl",
+    ${prefix}.created_by_id AS "createdById",
+    ${prefix}.created_at AS "createdAt",
+    ${prefix}.updated_at AS "updatedAt"
+  `;
+}
+
+function userSelect(prefix) {
+  return `
+    ${prefix}.id AS "createdBy_id",
+    ${prefix}.legacy_mongo_id AS "createdBy_legacyMongoId",
+    ${prefix}.name AS "createdBy_name",
+    ${prefix}.email AS "createdBy_email",
+    ${prefix}.salt AS "createdBy_salt",
+    ${prefix}.password AS "createdBy_password",
+    ${prefix}.profile_pic_url AS "createdBy_profilePicUrl",
+    ${prefix}.created_at AS "createdBy_createdAt",
+    ${prefix}.updated_at AS "createdBy_updatedAt"
+  `;
+}
+
+function userFromRow(row) {
+  if (!row.createdBy_id) return null;
+  return toUserDocument({
+    id: row.createdBy_id,
+    legacyMongoId: row.createdBy_legacyMongoId,
+    name: row.createdBy_name,
+    email: row.createdBy_email,
+    salt: row.createdBy_salt,
+    password: row.createdBy_password,
+    profilePicUrl: row.createdBy_profilePicUrl,
+    createdAt: row.createdBy_createdAt,
+    updatedAt: row.createdBy_updatedAt,
+  });
+}
+
+function whereFromFilter(filter = {}, values = []) {
+  const where = [];
   if (filter.createdBy) {
-    where.createdBy = {
-      is: identityWhere(filter.createdBy),
-    };
+    if (isUuid(filter.createdBy)) {
+      values.push(filter.createdBy, filter.createdBy);
+      where.push(
+        `(b.created_by_id = $${values.length - 1}::uuid OR u.legacy_mongo_id = $${values.length})`,
+      );
+    } else {
+      values.push(filter.createdBy);
+      where.push(`u.legacy_mongo_id = $${values.length}`);
+    }
   }
-  return where;
+  return where.length ? `WHERE ${where.join(" AND ")}` : "";
+}
+
+async function findUserIdByIdentity(value) {
+  if (!value) return null;
+  const result = await query(
+    isUuid(value)
+      ? `SELECT id FROM users WHERE id = $1::uuid OR legacy_mongo_id = $2 LIMIT 1`
+      : `SELECT id FROM users WHERE legacy_mongo_id = $1 LIMIT 1`,
+    isUuid(value) ? [value, value] : [value],
+  );
+  return result.rows[0]?.id ?? null;
 }
 
 class BlogQuery {
@@ -64,30 +118,57 @@ class BlogQuery {
   }
 
   async exec() {
-    const include =
-      this.populateField === "createdBy" ? { createdBy: true } : undefined;
+    const shouldPopulateUser = this.populateField === "createdBy";
 
     if (this.action === "findById") {
-      const blog = await prisma.blog.findUnique({
-        where: { id: this.id },
-        include,
-      }).catch(() => null);
-      const legacyBlog =
-        blog ||
-        (await prisma.blog.findUnique({
-          where: { legacyMongoId: this.id },
-          include,
-        }));
-      return toBlogDocument(legacyBlog);
+      const joins = shouldPopulateUser
+        ? "LEFT JOIN users u ON u.id = b.created_by_id"
+        : "";
+      const select = shouldPopulateUser
+        ? `${blogSelect("b")}, ${userSelect("u")}`
+        : blogSelect("b");
+      const values = isUuid(this.id) ? [this.id, this.id] : [this.id];
+      const result = await query(
+        `
+          SELECT ${select}
+          FROM blogs b
+          ${joins}
+          WHERE ${isUuid(this.id) ? "b.id = $1::uuid OR b.legacy_mongo_id = $2" : "b.legacy_mongo_id = $1"}
+          LIMIT 1
+        `,
+        values,
+      );
+      const blog = toBlogDocument(result.rows[0]);
+      if (blog && shouldPopulateUser) blog.createdBy = userFromRow(result.rows[0]);
+      return blog;
     }
 
-    const orderBy = this.sortField ? { [this.sortField]: "asc" } : undefined;
-    const blogs = await prisma.blog.findMany({
-      where: whereFromFilter(this.filter),
-      include,
-      orderBy,
+    const values = [];
+    const joins = "LEFT JOIN users u ON u.id = b.created_by_id";
+    const select = shouldPopulateUser
+      ? `${blogSelect("b")}, ${userSelect("u")}`
+      : blogSelect("b");
+    const sortColumns = {
+      createdAt: "b.created_at",
+      updatedAt: "b.updated_at",
+      title: "b.title",
+    };
+    const orderBy = this.sortField ? `ORDER BY ${sortColumns[this.sortField] || "b.created_at"} ASC` : "";
+    const result = await query(
+      `
+        SELECT ${select}
+        FROM blogs b
+        ${joins}
+        ${whereFromFilter(this.filter, values)}
+        ${orderBy}
+      `,
+      values,
+    );
+    return result.rows.map((row) => {
+      const blog = toBlogDocument(row);
+      if (blog && shouldPopulateUser) blog.createdBy = userFromRow(row);
+      return blog;
     });
-    return blogs.map(toBlogDocument);
   }
 
   then(resolve, reject) {
@@ -101,22 +182,17 @@ class BlogQuery {
 
 const Blog = {
   async create(data) {
-    const user = data.createdBy
-      ? await prisma.user.findFirst({
-          where: identityWhere(data.createdBy),
-          select: { id: true },
-        })
-      : null;
+    const userId = await findUserIdByIdentity(data.createdBy);
 
-    const blog = await prisma.blog.create({
-      data: {
-        title: data.title,
-        body: data.body,
-        coverImageUrl: data.coverImageUrl,
-        createdById: user?.id,
-      },
-    });
-    return toBlogDocument(blog);
+    const result = await query(
+      `
+        INSERT INTO blogs (title, body, cover_image_url, created_by_id)
+        VALUES ($1, $2, $3, $4)
+        RETURNING ${blogSelect("blogs")}
+      `,
+      [data.title, data.body, data.coverImageUrl, userId],
+    );
+    return toBlogDocument(result.rows[0]);
   },
 
   find(filter = {}) {
