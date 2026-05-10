@@ -18,6 +18,18 @@
       • <%= blog.createdAt ? new Date(blog.createdAt).toLocaleString('en-US', { timeZone: 'Asia/Karachi' }) : '' %>
     </span>
     </div>
+
+    <!-- Like Button -->
+    <div class="container mt-3">
+        <% if (locals.user) { %>
+            <form action="/blog/like/<%= blog._id %>" method="post" style="display:inline;">
+                <button type="submit" class="btn <%= userLiked ? 'btn-danger' : 'btn-outline-danger' %>">
+                    ❤️ <%= userLiked ? 'Unlike' : 'Like' %>
+                </button>
+            </form>
+        <% } %>
+        <span class="ms-2 text-muted"><%= likeCount %> like<%= likeCount !== 1 ? 's' : '' %></span>
+    </div>
     
     <div class="container mt-3">
         <h3>Comments (<%= comments.length %>)</h3>

@@ -124,3 +124,37 @@ DROP TRIGGER IF EXISTS comments_set_updated_at ON comments;
 CREATE TRIGGER comments_set_updated_at
 BEFORE UPDATE ON comments
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+
+-- ─── New Tables for Chat and Likes ───────────────────────────────────────────
+
+-- Likes table: one like per user per blog
+CREATE TABLE IF NOT EXISTS likes (
+    id UUID NOT NULL DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL,
+    blog_id UUID NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT likes_pkey PRIMARY KEY (id),
+    CONSTRAINT likes_user_blog_unique UNIQUE (user_id, blog_id),
+    CONSTRAINT likes_user_fkey FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT likes_blog_fkey FOREIGN KEY (blog_id) REFERENCES blogs(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS likes_blog_id_idx ON likes(blog_id);
+CREATE INDEX IF NOT EXISTS likes_user_id_idx ON likes(user_id);
+
+-- Chat messages table: direct messages between users (WebSocket messages are saved here)
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id UUID NOT NULL DEFAULT gen_random_uuid(),
+    sender_id UUID NOT NULL,
+    receiver_id UUID NOT NULL,
+    message_text TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT chat_messages_pkey PRIMARY KEY (id),
+    CONSTRAINT chat_sender_fkey FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT chat_receiver_fkey FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS chat_sender_idx ON chat_messages(sender_id);
+CREATE INDEX IF NOT EXISTS chat_receiver_idx ON chat_messages(receiver_id);
+CREATE INDEX IF NOT EXISTS chat_created_at_idx ON chat_messages(created_at);
