@@ -1,71 +1,71 @@
-const mongoose = require("mongoose");
 const { createHmac, randomBytes } = require("crypto");
+const prisma = require("../config/prisma");
 const { createTokenForUser } = require("../services/authentication");
 
-const schema = new mongoose.Schema(
-  {
-    name: {
-      type: String,
-      required: true,
-    },
-    email: {
-      type: String,
-      required: true,
-      unique: true,
-    },
-    salt: {
-      type: String,
-    },
-    password: {
-      type: String,
-      required: true,
-    },
-    profilePicUrl: {
-      type: String,
-      default: function () {
-        return `https://${process.env.AWS_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/defaults/avatar.jpg`;
-      },
-    },
+function defaultProfilePicUrl() {
+  return `https://${process.env.AWS_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/defaults/avatar.jpg`;
+}
+
+function toUserDocument(user) {
+  if (!user) return null;
+  return {
+    ...user,
+    _id: user.id,
+  };
+}
+
+function duplicateEmailError(error) {
+  if (error && error.code === "P2002" && error.meta?.target?.includes("email")) {
+    const mongoCompatibleError = new Error("Unique constraint failed on email");
+    mongoCompatibleError.code = 11000;
+    mongoCompatibleError.keyPattern = { email: 1 };
+    return mongoCompatibleError;
+  }
+  return error;
+}
+
+const User = {
+  async create(data) {
+    const salt = randomBytes(16).toString();
+    const hashedPassword = createHmac("sha256", salt)
+      .update(data.password)
+      .digest("hex");
+
+    try {
+      const user = await prisma.user.create({
+        data: {
+          name: data.name,
+          email: data.email,
+          salt,
+          password: hashedPassword,
+          profilePicUrl: data.profilePicUrl ?? defaultProfilePicUrl(),
+        },
+      });
+      return toUserDocument(user);
+    } catch (error) {
+      throw duplicateEmailError(error);
+    }
   },
-  { timestamps: true },
-);
 
-schema.pre("save", function () {
-  const user = this;
-  if (!user.isModified("password")) return;
-  const salt = randomBytes(16).toString();
-  const hashedPassword = createHmac("sha256", salt)
-    .update(user.password)
-    .digest("hex");
+  async findOne(filter) {
+    const user = await prisma.user.findFirst({
+      where: filter,
+    });
+    return toUserDocument(user);
+  },
 
-  this.salt = salt;
-  this.password = hashedPassword;
-});
-
-schema.static(
-  "matchPasswordAndGenerateToken",
-  async function (email, password) {
+  async matchPasswordAndGenerateToken(email, password) {
     const user = await this.findOne({ email });
     if (!user) throw new Error("Incorrect Email or Password");
 
-    const salt = user.salt;
-    const hashedPassword = user.password;
-
-    const givePassword = createHmac("sha256", salt)
+    const givePassword = createHmac("sha256", user.salt)
       .update(password)
       .digest("hex");
 
-    if (hashedPassword !== givePassword) throw new Error("Incorrect Password");
+    if (user.password !== givePassword) throw new Error("Incorrect Password");
 
-    const token = createTokenForUser(user);
-    return token;
-    //   const obj = user.toObject();
-    //   obj.password = undefined;
-    //   obj.salt = undefined;
-    //   return obj;
+    return createTokenForUser(user);
   },
-);
-
-const User = new mongoose.model("user", schema);
+};
 
 module.exports = User;

@@ -1,7 +1,7 @@
 [![Review Assignment Due Date](https://classroom.github.com/assets/deadline-readme-button-22041afd0340ce965d47ae6ef1cefeee28c7c493a6346c4f15d667ab976d596c.svg)](https://classroom.github.com/a/-LLdhYKz)
 # Blogging Application - Full Stack Project
 
-A full-stack blogging application with a React (Vite) frontend and a Node.js/Express backend using MongoDB. **Frontend and backend are completely independent.**
+A full-stack blogging application with a React (Vite) frontend and a Node.js/Express backend using PostgreSQL. **Frontend and backend are completely independent.**
 
 ## Project Structure
 
@@ -20,7 +20,7 @@ dbms-project-l-1/
     │   ├── app.js          # Express app setup
     │   ├── routes/         # Route handlers
     │   ├── controllers/    # Business logic
-    │   ├── models/         # MongoDB schemas
+    │   ├── models/         # PostgreSQL/Prisma-backed models
     │   ├── middlewares/    # Auth middleware
     │   ├── config/         # Database connection
     │   └── utils/          # Helper functions
@@ -32,7 +32,7 @@ dbms-project-l-1/
 ### Prerequisites
 - Node.js (v18 or higher)
 - npm or yarn
-- MongoDB running locally (for backend only)
+- PostgreSQL running locally (for backend only)
 
 ### ⚡ Quick Start - Independent Apps
 
@@ -104,10 +104,14 @@ AWS_SECRET_ACCESS_KEY=your_secret_key
 
 ## Backend Features  
 - **Server-side Rendering** - EJS templates for HTML rendering
-- **MongoDB Integration** - Mongoose ODM for data persistence
+- **PostgreSQL Integration** - Prisma ORM for data persistence
 - **JWT Authentication** - Secure user authentication
 - **AWS S3 Integration** - File upload support
 - **RESTful Routes** - /user, /blog, / endpoints
+
+## Database Migration
+
+The MongoDB to PostgreSQL migration guide is in `backend/MIGRATION.md`.
 
 ## Scripts
 

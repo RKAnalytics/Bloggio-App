@@ -1,7 +1,7 @@
-const mongoose = require("mongoose");
+const prisma = require("./prisma");
 
-async function connectToMongoDB(url){
-return await mongoose.connect(url);
+async function connectToPostgreSQL() {
+  return prisma.$connect();
 }
 
-module.exports = {connectToMongoDB};
+module.exports = { connectToPostgreSQL };

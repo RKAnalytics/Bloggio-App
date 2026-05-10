@@ -3,14 +3,14 @@ require('dotenv').config()
 const express = require("express");
 const path = require("path");
 const userRouter = require("./routes/user");
-const { connectToMongoDB } = require("./config/connection");
+const { connectToPostgreSQL } = require("./config/connection");
 const cookieParser = require('cookie-parser');
 const { checkForCookieAuhtentication } = require("./middlewares/auth");
 const blogRouter = require("./routes/blog");
 const generalRouter = require("./routes/home");
 
-connectToMongoDB(process.env.MONGO_URL ).then(() =>
-  console.log("MongoDB Connected"),
+connectToPostgreSQL().then(() =>
+  console.log("PostgreSQL Connected"),
 );
 
 const app = express();
