@@ -32,27 +32,27 @@ function isUuid(value) {
 function blogSelect(prefix = "b") {
   return `
     ${prefix}.id,
-    ${prefix}.legacy_mongo_id AS "legacyMongoId",
+    ${prefix}."legacyMongoId",
     ${prefix}.title,
     ${prefix}.body,
-    ${prefix}.cover_image_url AS "coverImageUrl",
-    ${prefix}.created_by_id AS "createdById",
-    ${prefix}.created_at AS "createdAt",
-    ${prefix}.updated_at AS "updatedAt"
+    ${prefix}."coverImageUrl",
+    ${prefix}."createdById",
+    ${prefix}."createdAt",
+    ${prefix}."updatedAt"
   `;
 }
 
 function userSelect(prefix) {
   return `
     ${prefix}.id AS "createdBy_id",
-    ${prefix}.legacy_mongo_id AS "createdBy_legacyMongoId",
+    ${prefix}."legacyMongoId" AS "createdBy_legacyMongoId",
     ${prefix}.name AS "createdBy_name",
     ${prefix}.email AS "createdBy_email",
     ${prefix}.salt AS "createdBy_salt",
     ${prefix}.password AS "createdBy_password",
-    ${prefix}.profile_pic_url AS "createdBy_profilePicUrl",
-    ${prefix}.created_at AS "createdBy_createdAt",
-    ${prefix}.updated_at AS "createdBy_updatedAt"
+    ${prefix}."profilePicUrl" AS "createdBy_profilePicUrl",
+    ${prefix}."createdAt" AS "createdBy_createdAt",
+    ${prefix}."updatedAt" AS "createdBy_updatedAt"
   `;
 }
 
@@ -77,11 +77,11 @@ function whereFromFilter(filter = {}, values = []) {
     if (isUuid(filter.createdBy)) {
       values.push(filter.createdBy, filter.createdBy);
       where.push(
-        `(b.created_by_id = $${values.length - 1}::uuid OR u.legacy_mongo_id = $${values.length})`,
+        `(b."createdById" = $${values.length - 1}::uuid OR u."legacyMongoId" = $${values.length})`,
       );
     } else {
       values.push(filter.createdBy);
-      where.push(`u.legacy_mongo_id = $${values.length}`);
+      where.push(`u."legacyMongoId" = $${values.length}`);
     }
   }
   return where.length ? `WHERE ${where.join(" AND ")}` : "";
@@ -122,7 +122,7 @@ class BlogQuery {
 
     if (this.action === "findById") {
       const joins = shouldPopulateUser
-        ? "LEFT JOIN users u ON u.id = b.created_by_id"
+        ? 'LEFT JOIN users u ON u.id = b."createdById"'
         : "";
       const select = shouldPopulateUser
         ? `${blogSelect("b")}, ${userSelect("u")}`
@@ -133,27 +133,30 @@ class BlogQuery {
           SELECT ${select}
           FROM blogs b
           ${joins}
-          WHERE ${isUuid(this.id) ? "b.id = $1::uuid OR b.legacy_mongo_id = $2" : "b.legacy_mongo_id = $1"}
+          WHERE ${isUuid(this.id) ? 'b.id = $1::uuid OR b."legacyMongoId" = $2' : 'b."legacyMongoId" = $1'}
           LIMIT 1
         `,
         values,
       );
       const blog = toBlogDocument(result.rows[0]);
-      if (blog && shouldPopulateUser) blog.createdBy = userFromRow(result.rows[0]);
+      if (blog && shouldPopulateUser)
+        blog.createdBy = userFromRow(result.rows[0]);
       return blog;
     }
 
     const values = [];
-    const joins = "LEFT JOIN users u ON u.id = b.created_by_id";
+    const joins = 'LEFT JOIN users u ON u.id = b."createdById"';
     const select = shouldPopulateUser
       ? `${blogSelect("b")}, ${userSelect("u")}`
       : blogSelect("b");
     const sortColumns = {
-      createdAt: "b.created_at",
-      updatedAt: "b.updated_at",
+      createdAt: 'b."createdAt"',
+      updatedAt: 'b."updatedAt"',
       title: "b.title",
     };
-    const orderBy = this.sortField ? `ORDER BY ${sortColumns[this.sortField] || "b.created_at"} ASC` : "";
+    const orderBy = this.sortField
+      ? `ORDER BY ${sortColumns[this.sortField] || 'b."createdAt"'} ASC`
+      : "";
     const result = await query(
       `
         SELECT ${select}
@@ -186,7 +189,7 @@ const Blog = {
 
     const result = await query(
       `
-        INSERT INTO blogs (title, body, cover_image_url, created_by_id)
+        INSERT INTO blogs (title, body, "coverImageUrl", "createdById")
         VALUES ($1, $2, $3, $4)
         RETURNING ${blogSelect("blogs")}
       `,

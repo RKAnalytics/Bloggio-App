@@ -18,7 +18,8 @@ function duplicateEmailError(error) {
   if (
     error &&
     error.code === "23505" &&
-    (error.constraint === "users_email_key" || error.detail?.includes("(email)"))
+    (error.constraint === "users_email_key" ||
+      error.detail?.includes("(email)"))
   ) {
     const mongoCompatibleError = new Error("Unique constraint failed on email");
     mongoCompatibleError.code = 11000;
@@ -38,18 +39,18 @@ const User = {
     try {
       const result = await query(
         `
-          INSERT INTO users (name, email, salt, password, profile_pic_url)
+          INSERT INTO users (name, email, salt, password, "profilePicUrl")
           VALUES ($1, $2, $3, $4, $5)
           RETURNING
             id,
-            legacy_mongo_id AS "legacyMongoId",
+            "legacyMongoId",
             name,
             email,
             salt,
             password,
-            profile_pic_url AS "profilePicUrl",
-            created_at AS "createdAt",
-            updated_at AS "updatedAt"
+            "profilePicUrl",
+            "createdAt",
+            "updatedAt"
         `,
         [
           data.name,
@@ -71,7 +72,7 @@ const User = {
 
     const allowedColumns = new Map([
       ["id", "id"],
-      ["legacyMongoId", "legacy_mongo_id"],
+      ["legacyMongoId", '"legacyMongoId"'],
       ["email", "email"],
       ["name", "name"],
     ]);
@@ -91,14 +92,14 @@ const User = {
       `
         SELECT
           id,
-          legacy_mongo_id AS "legacyMongoId",
+          "legacyMongoId",
           name,
           email,
           salt,
           password,
-          profile_pic_url AS "profilePicUrl",
-          created_at AS "createdAt",
-          updated_at AS "updatedAt"
+          "profilePicUrl",
+          "createdAt",
+          "updatedAt"
         FROM users
         WHERE ${where.join(" AND ")}
         LIMIT 1

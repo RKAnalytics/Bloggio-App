@@ -36,39 +36,39 @@ function isUuid(value) {
 function commentSelect(prefix = "c") {
   return `
     ${prefix}.id,
-    ${prefix}.legacy_mongo_id AS "legacyMongoId",
+    ${prefix}."legacyMongoId",
     ${prefix}.content,
-    ${prefix}.blog_id AS "blogID",
-    ${prefix}.created_by_id AS "createdById",
-    ${prefix}.created_at AS "createdAt",
-    ${prefix}.updated_at AS "updatedAt"
+    ${prefix}."blogID",
+    ${prefix}."createdById",
+    ${prefix}."createdAt",
+    ${prefix}."updatedAt"
   `;
 }
 
 function userSelect(prefix) {
   return `
     ${prefix}.id AS "createdBy_id",
-    ${prefix}.legacy_mongo_id AS "createdBy_legacyMongoId",
+    ${prefix}."legacyMongoId" AS "createdBy_legacyMongoId",
     ${prefix}.name AS "createdBy_name",
     ${prefix}.email AS "createdBy_email",
     ${prefix}.salt AS "createdBy_salt",
     ${prefix}.password AS "createdBy_password",
-    ${prefix}.profile_pic_url AS "createdBy_profilePicUrl",
-    ${prefix}.created_at AS "createdBy_createdAt",
-    ${prefix}.updated_at AS "createdBy_updatedAt"
+    ${prefix}."profilePicUrl" AS "createdBy_profilePicUrl",
+    ${prefix}."createdAt" AS "createdBy_createdAt",
+    ${prefix}."updatedAt" AS "createdBy_updatedAt"
   `;
 }
 
 function blogSelect(prefix) {
   return `
     ${prefix}.id AS "blog_id",
-    ${prefix}.legacy_mongo_id AS "blog_legacyMongoId",
+    ${prefix}."legacyMongoId" AS "blog_legacyMongoId",
     ${prefix}.title AS "blog_title",
     ${prefix}.body AS "blog_body",
-    ${prefix}.cover_image_url AS "blog_coverImageUrl",
-    ${prefix}.created_by_id AS "blog_createdById",
-    ${prefix}.created_at AS "blog_createdAt",
-    ${prefix}.updated_at AS "blog_updatedAt"
+    ${prefix}."coverImageUrl" AS "blog_coverImageUrl",
+    ${prefix}."createdById" AS "blog_createdById",
+    ${prefix}."createdAt" AS "blog_createdAt",
+    ${prefix}."updatedAt" AS "blog_updatedAt"
   `;
 }
 
@@ -108,11 +108,11 @@ function whereFromFilter(filter = {}, values = []) {
     if (isUuid(filter.blogID)) {
       values.push(filter.blogID, filter.blogID);
       where.push(
-        `(c.blog_id = $${values.length - 1}::uuid OR b.legacy_mongo_id = $${values.length})`,
+        `(c."blogID" = $${values.length - 1}::uuid OR b."legacyMongoId" = $${values.length})`,
       );
     } else {
       values.push(filter.blogID);
-      where.push(`b.legacy_mongo_id = $${values.length}`);
+      where.push(`b."legacyMongoId" = $${values.length}`);
     }
   }
 
@@ -120,11 +120,11 @@ function whereFromFilter(filter = {}, values = []) {
     if (isUuid(filter.createdBy)) {
       values.push(filter.createdBy, filter.createdBy);
       where.push(
-        `(c.created_by_id = $${values.length - 1}::uuid OR u.legacy_mongo_id = $${values.length})`,
+        `(c."createdById" = $${values.length - 1}::uuid OR u."legacyMongoId" = $${values.length})`,
       );
     } else {
       values.push(filter.createdBy);
-      where.push(`u.legacy_mongo_id = $${values.length}`);
+      where.push(`u."legacyMongoId" = $${values.length}`);
     }
   }
 
@@ -135,8 +135,8 @@ async function findEntityIdByIdentity(table, value) {
   if (!value) return null;
   const result = await query(
     isUuid(value)
-      ? `SELECT id FROM ${table} WHERE id = $1::uuid OR legacy_mongo_id = $2 LIMIT 1`
-      : `SELECT id FROM ${table} WHERE legacy_mongo_id = $1 LIMIT 1`,
+      ? `SELECT id FROM ${table} WHERE id = $1::uuid OR "legacyMongoId" = $2 LIMIT 1`
+      : `SELECT id FROM ${table} WHERE "legacyMongoId" = $1 LIMIT 1`,
     isUuid(value) ? [value, value] : [value],
   );
   return result.rows[0]?.id ?? null;
@@ -165,10 +165,10 @@ class CommentQuery {
       `
         SELECT ${selects.join(", ")}
         FROM comments c
-        LEFT JOIN blogs b ON b.id = c.blog_id
-        LEFT JOIN users u ON u.id = c.created_by_id
+        LEFT JOIN blogs b ON b.id = c."blogID"
+        LEFT JOIN users u ON u.id = c."createdById"
         ${whereFromFilter(this.filter, values)}
-        ORDER BY c.created_at ASC
+        ORDER BY c."createdAt" ASC
       `,
       values,
     );
@@ -199,7 +199,7 @@ const Comment = {
 
     const result = await query(
       `
-        INSERT INTO comments (content, blog_id, created_by_id)
+        INSERT INTO comments (content, "blogID", "createdById")
         VALUES ($1, $2, $3)
         RETURNING ${commentSelect("comments")}
       `,
