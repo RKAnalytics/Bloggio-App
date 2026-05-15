@@ -189,8 +189,8 @@ const Blog = {
 
     const result = await query(
       `
-        INSERT INTO blogs (title, body, "coverImageUrl", "createdById")
-        VALUES ($1, $2, $3, $4)
+        INSERT INTO blogs (title, body, "coverImageUrl", "createdById", "createdAt", "updatedAt")
+        VALUES ($1, $2, $3, $4, NOW(), NOW())
         RETURNING ${blogSelect("blogs")}
       `,
       [data.title, data.body, data.coverImageUrl, userId],
