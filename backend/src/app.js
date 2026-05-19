@@ -28,7 +28,7 @@ app.set("views", path.resolve("./views"));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(checkForCookieAuhtentication("token"));
-app.use(express.static(path.resolve("./Public")));
+app.use(express.static(path.resolve("./public")));
 
 app.use("/user", userRouter);
 app.use("/blog", blogRouter);

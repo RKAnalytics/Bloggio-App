@@ -49,6 +49,12 @@ async function createComment(req, res) {
 
 async function handlerGetBlog(req, res) {
   const blog = await Blog.findById(req.params.id).populate("createdBy");
+  
+  // If blog not found, redirect to home
+  if (!blog) {
+    return res.redirect("/");
+  }
+  
   const allComments = await Comment.find({ blogID: req.params.id }).populate(
     "createdBy",
   );
