@@ -15,7 +15,7 @@
     <div class="container mt-4">
         <img src="<%= blog.createdBy.profilePicUrl %>" alt="" width="50px"><%= blog.createdBy.name %>
          <span>
-      • <%= blog.createdAt ? new Date(blog.createdAt).toLocaleString('en-US', { timeZone: 'Asia/Karachi' }) : '' %>
+      • <%= blog.createdAt ? new Date(blog.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Karachi' }).replace(/\//g, '-') : '' %>
     </span>
     </div>
 
@@ -57,7 +57,7 @@
       <div class="comment-header">
         <img src="<%= comment.createdBy.profilePicUrl %>" alt="" width="30px">
         <span class="comment-author"><%= comment.createdBy.name %></span>
-        <span class="comment-date"><%= comment.createdAt ? new Date(comment.createdAt).toLocaleString('en-US', { timeZone: 'Asia/Karachi' }) : '' %></span>
+        <span class="comment-date"><%= comment.createdAt ? new Date(comment.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', timeZone: 'Asia/Karachi' }).replace(/\//g, '-') : '' %></span>
       </div>
       <pre class="comment-body"><%= comment.content %></pre>
     </div>
